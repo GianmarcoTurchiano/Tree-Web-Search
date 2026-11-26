@@ -1,0 +1,1 @@
+Generate a diverse and effective set of search queries designed to find accurate, comprehensive, and up-to-date information regarding the current topic, keeping the overall goal in mind.

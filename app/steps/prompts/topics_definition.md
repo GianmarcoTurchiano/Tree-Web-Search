@@ -1,0 +1,2 @@
+Analyze the goal and break it down into distinct, comprehensive macro aspects or sub-topics that need to be researched to fully achieve or understand this goal. 
+Provide a list of focused topics as a JSON list of strings naming macro aspects.

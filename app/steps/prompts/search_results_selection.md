@@ -1,0 +1,1 @@
+Select the indices corresponding to the search results that are most relevant to the overall goal, the topic and the search query.
