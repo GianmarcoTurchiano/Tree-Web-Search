@@ -1,5 +1,5 @@
 import io
-import os
+import re
 import logging
 
 import requests
@@ -19,30 +19,15 @@ def web_search(query: str, searxng_host: str, language='all'):
     response.raise_for_status()
     
     data = response.json()
-    
-    results = []
-    
-    for result in data['results']:
-        results.append({
+
+    return [
+        {
             'url': result['url'],
             'title': result['title'],
             'content': result['content']
-        })
-
-    return results
-
-def _extract_pdf_text(pdf_bytes: bytes) -> str:
-    reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
-    pages = []
-    
-    for i, page in enumerate(reader.pages, start=1):
-        text = page.extract_text() or ''
-        
-        if text.strip():
-            pages.append(f'--- Page {i} ---\n{text.strip()}')
-    
-    return '\n\n'.join(pages)
-
+        }
+        for result in data['results']
+    ]
 
 def _is_pdf_response(url: str, response: requests.Response) -> bool:
     content_type = response.headers.get('Content-Type', '').lower()
@@ -58,52 +43,57 @@ def _is_pdf_response(url: str, response: requests.Response) -> bool:
     
     return False
 
-def web_fetch(url: str):
-    headers = {
-        "User-Agent": "MyCoolBot/1.0 (https://example.org/my-tool/; contact@example.org)",
-        "Accept-Encoding": "gzip",
-    }
+def _is_html_response(response: requests.Response) -> bool:
+    html_sniff_re = re.compile(r"^\s*(?:<!doctype\s+html|<html[\s>])", re.IGNORECASE)
 
-    try:
-        r = requests.get(url, headers=headers, timeout=15)
-        status_code = r.status_code
+    content_type = response.headers.get("Content-Type", "").lower()
+    mime_type = content_type.split(";", 1)[0].strip()
 
-        if status_code == 429:
-            retry_after = r.headers.get("Retry-After", "unknown")
-            return {
-                "content": f"Error: Rate limited (429). Retry after {retry_after} seconds.",
-                "status_code": status_code,
-            }
+    if mime_type in ("text/html", "application/xhtml+xml"):
+        return True
 
-        r.raise_for_status()
-    except RequestException as e:
-        status_code = e.response.status_code if e.response is not None else None
-        return {
-            "content": f"Error fetching {url}: {str(e)}",
-            "status_code": status_code,
-        }
+    snippet = response.content[:512].decode("utf-8", errors="ignore")
+    if html_sniff_re.search(snippet):
+        return True
 
-    if _is_pdf_response(url, r):
-        try:
-            content = _extract_pdf_text(r.content)
-            if not content:
-                content = "PDF fetched, but no extractable text was found (it may be scanned/image-based)."
-        except Exception as e:
-            content = f"Error parsing PDF from {url}: {str(e)}"
+    return False
 
-        return {
-            "content": content,
-            "status_code": status_code,
-        }
+def parse_html_lines(text: str):
+    soup = BeautifulSoup(text, 'html.parser')
+    page = soup.body or soup
 
-    soup = BeautifulSoup(r.text, "html.parser")
-
-    for element in soup(["script", "style", "noscript"]):
+    for element in soup(['script', 'style', 'noscript']):
         element.decompose()
 
-    content = soup.get_text(" ", strip=True)
+    lines = page.get_text().splitlines()
+    lines = [line.strip() for line in lines if line.strip()]
+    
+    return lines
 
-    return {
-        "content": content,
-        "status_code": status_code,
+def parse_pdf_lines(content: bytes) -> list[str]:
+    reader = pypdf.PdfReader(io.BytesIO(content))
+    lines: list[str] = []
+
+    for page in reader.pages:
+        page_text = page.extract_text() or ''
+        lines.extend(line.strip() for line in page_text.splitlines() if line.strip())
+
+    return lines
+
+def web_fetch(url: str):
+    headers = {
+        'User-Agent': 'MyCoolBot/1.0 (https://example.org/my-tool/; contact@example.org)',
+        'Accept-Encoding': 'gzip',
     }
+
+    response = requests.get(url, headers=headers, timeout=15)
+    response.raise_for_status()
+
+    if _is_pdf_response(url, response):
+        lines = parse_pdf_lines(response.content)
+    elif _is_html_response(response):
+        lines = parse_html_lines(response.text)
+    else:
+        raise Exception('Unsupported content type.')
+
+    return '\n'.join(lines)

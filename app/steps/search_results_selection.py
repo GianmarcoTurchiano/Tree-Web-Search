@@ -66,23 +66,21 @@ def select_search_results(id: str, client: ollama.Client, chat_model_name: str, 
     
     for topic, queries in tqdm(topics.items(), desc='Topics', leave=True):
         print_markdown(f'#### [__Topic__] {topic}')
-    
+
         for query in tqdm(list(queries), desc='Queries', leave=False):
             print_markdown(f'##### [__Query__] {query}')
             search_results = web_search(query, searxng_host)
-            
+
             try:
                 url_indices = _llm_select_search_results(client, chat_model_name, system_prompt, goal, topic, query, search_results, think)
             except Exception as e:
                 print_templated_markdown(e, ERROR_ANSWER_TEMPLATE)
-                del data[ROOT_KEY][topic][query]
                 continue
 
             if len(url_indices) == 0:
                 print_templated_markdown('No search results were selected.', SEARCH_RESULTS_ANSWER_TEMPLATE)
-                del data[ROOT_KEY][topic][query]
                 continue
-            
+
             s = ''            
             for i in url_indices:
                 url = search_results[i]['url']
@@ -90,7 +88,7 @@ def select_search_results(id: str, client: ollama.Client, chat_model_name: str, 
                 content = search_results[i]['content']
                 s += f'{i}. [{title}]({url}): *{content!r}*\n'
                 data[ROOT_KEY][topic][query][url] = []
-            
+
             print_templated_markdown(s, SEARCH_RESULTS_ANSWER_TEMPLATE)
 
     write_json(id, OUT_FILE_NAME, data)

@@ -2,4 +2,4 @@
 .venv
 requirements.in
 __pycache__
-/app/results/*
+/results

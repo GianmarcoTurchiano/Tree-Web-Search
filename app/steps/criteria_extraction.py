@@ -114,25 +114,25 @@ def download_web_docs(id: str):
 
     docs_dir_path = get_results_docs_dir_path(id)
     os.makedirs(docs_dir_path, exist_ok=True)
+
+    n = 0
     
     for topic, queries in tqdm(topics.items(), desc='Topics', leave=False):
         for query, urls in tqdm(queries.items(), desc='Queries', leave=False):
             for url in tqdm(list(urls), desc='Results', leave=False):
-                page = web_fetch(url)
+                try:
+                    file_path = _file_path_from_url(id, url)
+                    if file_path.exists():
+                        continue
 
-                status_code = page['status_code']
-                content = page['content']
-
-                if status_code != 200:
-                    del data[ROOT_KEY][topic][query][url]
+                    content = web_fetch(url)
+                    Path(file_path).write_text(content, encoding='utf-8')
+                    n += 1
+                except:
                     continue
 
-                file_path = _file_path_from_url(id, url)
-                Path(file_path).write_text(content, encoding='utf-8')
-
-    write_json(id, DOWNLOAD_FILE_NAME, data)
-    n = len(data.keys())
     tqdm.write(f'Downloaded {n} web pages.')
+    write_json(id, DOWNLOAD_FILE_NAME, data)
 
 def extract_criteria(id: str, client: ollama.Client, chat_model_name: str, lines_per_chunk: int, chars_per_line: int, think: bool):
     system_prompt = load_prompt(PROMPT_FILE_NAME)
@@ -152,8 +152,11 @@ def extract_criteria(id: str, client: ollama.Client, chat_model_name: str, lines
             for url in tqdm(list(urls), desc='Pages', leave=False):
                 print_markdown(f'###### [__URL__] {url}')
 
-                line_indices: Set[NonNegativeInt] = set()
                 file_path = _file_path_from_url(id, url)
+                if not file_path.exists():
+                    continue
+
+                line_indices: Set[NonNegativeInt] = set()
                 content = Path(file_path).read_text(encoding='utf-8')
                 page_lines = _break_text_into_lines(content, max_width=chars_per_line)
     
@@ -171,7 +174,6 @@ def extract_criteria(id: str, client: ollama.Client, chat_model_name: str, lines
                 data[ROOT_KEY][topic][query][url].extend(criteria)
     
                 if len(data[ROOT_KEY][topic][query][url]) == 0:
-                    del data[ROOT_KEY][topic][query][url]
                     os.remove(file_path)
                     print_templated_markdown('No criteria found.', CRITERIA_ANSWER_TEMPLATE)
                 else:            
