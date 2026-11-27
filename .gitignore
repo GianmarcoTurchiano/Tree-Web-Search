@@ -2,10 +2,4 @@
 .venv
 requirements.in
 __pycache__
-/results/*
-
-/app/docs
-/app/queries_formulation.json
-/app/search_results_selection.json
-/app/topics_definition.json
-/app/criteria_extraction.json
+/app/results/*

@@ -1,15 +1,12 @@
-
 import json
-import hashlib
 from pathlib import Path
 
 import ollama
 from IPython.display import display, Markdown
 
 PROMPTS_DIR_NAME = 'prompts'
-
-PROMPT_KEY = 'prompt'
-TOPICS_KEY = 'topics'
+RESULTS_DIR_NAME = 'results'
+JSON_DIR_NAME = 'json'
 
 ANSWER_TEMPLATE = """<summary>
 <u>{title}</u>
@@ -38,7 +35,7 @@ ERROR_ANSWER_TEMPLATE = format_answer_template('ERROR')
 from pathlib import Path
 
 def load_prompt(prompt_file_name: str) -> str:
-    base_dir = Path(__file__).resolve().parent.parent
+    base_dir = Path(__file__).resolve().parents[1]
     prompt_file_path = base_dir / PROMPTS_DIR_NAME / prompt_file_name
     return prompt_file_path.read_text(encoding="utf-8")
 
@@ -49,12 +46,22 @@ def print_templated_markdown(text: str, template: str):
     templated_text = template.format(text)
     return display(Markdown(templated_text), display_id=False)
 
-def read_data(path: str) -> dict:
-    with open(path, 'r', encoding='utf-8') as file:
+def get_results_dir_path(id: str):
+    return Path(__file__).resolve().parents[2] / RESULTS_DIR_NAME / id
+
+def get_results_json_dir_path(id: str):
+    return get_results_dir_path(id) / JSON_DIR_NAME
+
+def read_json(id: str, file_name: str) -> dict:
+    file_path = get_results_json_dir_path(id) / file_name
+
+    with open(file_path, 'r', encoding='utf-8') as file:
         return json.load(file)
 
-def write_data(path: str, data: dict):
-    with open(path, 'w', encoding='utf-8') as file:
+def write_json(id: str, file_name: str, data: dict):
+    file_path = get_results_json_dir_path(id) / file_name
+
+    with open(file_path, 'w', encoding='utf-8') as file:
         json.dump(data, file, indent=4, ensure_ascii=False)
 
 def send_message(client: ollama.Client, chat_model_name: str, system_message: str, user_message: str, think: bool, format: dict):
@@ -92,8 +99,3 @@ def send_message(client: ollama.Client, chat_model_name: str, system_message: st
     thinking_handle.update(Markdown(''))
 
     return content_text
-
-def file_path_from_url(url: str, dir_path: str):
-    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
-    file_name = f'{digest}.md'
-    return f'{dir_path}/{file_name}'

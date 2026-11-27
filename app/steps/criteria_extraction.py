@@ -1,4 +1,5 @@
 import os
+import hashlib
 from pathlib import Path
 from typing import Annotated, List, Set
 
@@ -8,20 +9,35 @@ from pydantic import TypeAdapter, NonNegativeInt, Field
 from itertools import groupby
 
 from steps import queries_formulation
+from steps.user_interview import GOAL_KEY
+from steps.topics_definition import ROOT_KEY
+from steps.search_results_selection import OUT_FILE_NAME as IN_FILE_NAME
 from steps.utils.web import web_fetch
 from steps.utils.utils import (
-    read_data,
-    write_data,
+    read_json,
+    write_json,
     load_prompt,
     send_message,
     print_markdown,
-    file_path_from_url,
+    get_results_dir_path,
     format_answer_template,
     print_templated_markdown,
-    PROMPT_KEY,
-    TOPICS_KEY,
     ERROR_ANSWER_TEMPLATE,
 )
+
+PROMPT_FILE_NAME = 'criteria_extraction.md'
+DOWNLOAD_FILE_NAME = 'downloaded_web_docs.json'
+OUT_FILE_NAME = 'criteria_extraction.json'
+DOCS_DIR_NAME = 'docs'
+
+def get_results_docs_dir_path(id: str):
+    return get_results_dir_path(id) / DOCS_DIR_NAME
+
+def _file_path_from_url(id: str, url: str):
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
+    file_name = f'{digest}.md'
+    return get_results_docs_dir_path(id) / file_name
+
 
 def _indices_to_slices(indices: set[NonNegativeInt]) -> list[slice]:
     if not indices:
@@ -40,8 +56,6 @@ def _join_lines(lines: List[str], indices: set[NonNegativeInt]):
     result_slices = _indices_to_slices(indices)
     snippets = [' '.join(lines[s]) for s in result_slices]
     return snippets
-
-PROMPT_FILE_NAME = 'criteria_extraction.md'
 
 CRITERIA_ANSWER_TEMPLATE = format_answer_template('Criteria')
 
@@ -94,13 +108,12 @@ def _llm_extract_criteria(client: ollama.Client, chat_model_name: str, system_me
     assistant_message = send_message(client, chat_model_name, system_message, user_message, format=IndexSet.json_schema(), think=think)
     return IndexSet.validate_json(assistant_message, context={'lines': page_lines})
 
-def download_web_docs(in_path: str, docs_dir_path: str):
-    data = read_data(in_path)
-    topics = data[TOPICS_KEY]
+def download_web_docs(id: str):
+    data = read_json(id, IN_FILE_NAME)
+    topics = data[ROOT_KEY]
 
-    os.makedirs(docs_dir_path, exist_ok=False)
-
-    n = 0
+    docs_dir_path = get_results_docs_dir_path(id)
+    os.makedirs(docs_dir_path, exist_ok=True)
     
     for topic, queries in tqdm(topics.items(), desc='Topics', leave=False):
         for query, urls in tqdm(queries.items(), desc='Queries', leave=False):
@@ -111,22 +124,22 @@ def download_web_docs(in_path: str, docs_dir_path: str):
                 content = page['content']
 
                 if status_code != 200:
-                    del data[TOPICS_KEY][topic][query][url]
+                    del data[ROOT_KEY][topic][query][url]
                     continue
 
-                file_path = file_path_from_url(url, docs_dir_path)
+                file_path = _file_path_from_url(id, url)
                 Path(file_path).write_text(content, encoding='utf-8')
 
-                n = n + 1
-
+    write_json(id, DOWNLOAD_FILE_NAME, data)
+    n = len(data.keys())
     tqdm.write(f'Downloaded {n} web pages.')
 
-def extract_criteria(client: ollama.Client, chat_model_name: str, lines_per_chunk: int, chars_per_line: int, in_path: str, out_path: str, docs_dir_path: str, think: bool):
+def extract_criteria(id: str, client: ollama.Client, chat_model_name: str, lines_per_chunk: int, chars_per_line: int, think: bool):
     system_prompt = load_prompt(PROMPT_FILE_NAME)
     
-    data = read_data(in_path)
-    goal = data[PROMPT_KEY]
-    topics = data[TOPICS_KEY]
+    data = read_json(id, DOWNLOAD_FILE_NAME)
+    goal = data[GOAL_KEY]
+    topics = data[ROOT_KEY]
 
     print_markdown(f'### [__Goal__] {goal}')
     
@@ -140,7 +153,7 @@ def extract_criteria(client: ollama.Client, chat_model_name: str, lines_per_chun
                 print_markdown(f'###### [__URL__] {url}')
 
                 line_indices: Set[NonNegativeInt] = set()
-                file_path = file_path_from_url(url, docs_dir_path)
+                file_path = _file_path_from_url(id, url)
                 content = Path(file_path).read_text(encoding='utf-8')
                 page_lines = _break_text_into_lines(content, max_width=chars_per_line)
     
@@ -155,14 +168,14 @@ def extract_criteria(client: ollama.Client, chat_model_name: str, lines_per_chun
                         continue
 
                 criteria = _join_lines(page_lines, line_indices)
-                data[TOPICS_KEY][topic][query][url].extend(criteria)
+                data[ROOT_KEY][topic][query][url].extend(criteria)
     
-                if len(data[TOPICS_KEY][topic][query][url]) == 0:
-                    del data[TOPICS_KEY][topic][query][url]
+                if len(data[ROOT_KEY][topic][query][url]) == 0:
+                    del data[ROOT_KEY][topic][query][url]
                     os.remove(file_path)
                     print_templated_markdown('No criteria found.', CRITERIA_ANSWER_TEMPLATE)
                 else:            
-                    snippets = [f'- *{criterion!r}*' for criterion in data[TOPICS_KEY][topic][query][url]]                
+                    snippets = [f'- *{criterion!r}*' for criterion in data[ROOT_KEY][topic][query][url]]                
                     print_templated_markdown('\n'.join(snippets), CRITERIA_ANSWER_TEMPLATE)
 
-    write_data(out_path, data)
+    write_json(id, OUT_FILE_NAME, data)

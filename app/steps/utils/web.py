@@ -1,21 +1,20 @@
 import io
 import os
+import logging
 
 import requests
 import pypdf
 from bs4 import BeautifulSoup
 from requests import RequestException
 
-def web_search(query: str, language='it'):
-    host = os.environ['SEARXNG_HOST']
-    response = requests.get(
-        f"{host}/search",
-        params={
-            "q": query,
-            "format": "json",
-            "language": language
-        },
-    )
+logging.getLogger('pypdf').setLevel(logging.ERROR)
+
+def web_search(query: str, searxng_host: str, language='all'):
+    response = requests.get(f'{searxng_host}/search', params={
+        'q': query,
+        'format': 'json',
+        'language': language
+    })
     
     response.raise_for_status()
     
@@ -35,23 +34,29 @@ def web_search(query: str, language='it'):
 def _extract_pdf_text(pdf_bytes: bytes) -> str:
     reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
     pages = []
+    
     for i, page in enumerate(reader.pages, start=1):
-        text = page.extract_text() or ""
+        text = page.extract_text() or ''
+        
         if text.strip():
-            pages.append(f"--- Page {i} ---\n{text.strip()}")
-    return "\n\n".join(pages)
+            pages.append(f'--- Page {i} ---\n{text.strip()}')
+    
+    return '\n\n'.join(pages)
 
 
 def _is_pdf_response(url: str, response: requests.Response) -> bool:
-    content_type = response.headers.get("Content-Type", "").lower()
-    if "application/pdf" in content_type or "application/x-pdf" in content_type:
+    content_type = response.headers.get('Content-Type', '').lower()
+    
+    if 'application/pdf' in content_type or 'application/x-pdf' in content_type:
         return True
-    if response.content.startswith(b"%PDF"):
+    
+    if response.content.startswith(b'%PDF'):
         return True
-    if url.lower().split("?")[0].endswith(".pdf"):
+    
+    if url.lower().split('?')[0].endswith('.pdf'):
         return True
+    
     return False
-
 
 def web_fetch(url: str):
     headers = {

@@ -5,20 +5,21 @@ from tqdm.auto import tqdm
 from pydantic import TypeAdapter
 
 from steps import topics_definition
+from steps.user_interview import GOAL_KEY
+from steps.topics_definition import ROOT_KEY, OUT_FILE_NAME as IN_FILE_NAME
 from steps.utils.utils import (
-    read_data,
-    write_data,
+    read_json,
+    write_json,
     load_prompt,
     send_message,
     print_markdown,
     format_answer_template,
     print_templated_markdown,
-    PROMPT_KEY,
-    TOPICS_KEY,
     ERROR_ANSWER_TEMPLATE
 )
 
 PROMPT_FILE_NAME = 'queries_formulation.md'
+OUT_FILE_NAME = 'queries_formulation.json'
 
 QUERIES_ANSWER_TEMPLATE = format_answer_template('Queries')
 
@@ -33,12 +34,12 @@ def _llm_formulate_queries(client: ollama.Client, chat_model_name: str, system_m
     assistant_message = send_message(client, chat_model_name, system_message, user_message, format=StringSet.json_schema(), think=think)
     return StringSet.validate_json(assistant_message)
 
-def formulate_queries(client: ollama.Client, chat_model_name: str, in_path: str, out_path: str, think: bool):
+def formulate_queries(id: str, client: ollama.Client, chat_model_name: str, think: bool):
     system_prompt = load_prompt(PROMPT_FILE_NAME)
     
-    data = read_data(in_path)
-    goal = data[PROMPT_KEY]
-    topics = data[TOPICS_KEY]
+    data = read_json(id, IN_FILE_NAME)
+    goal = data[GOAL_KEY]
+    topics = data[ROOT_KEY]
 
     print_markdown(f'### [__Goal__] {goal}')
     
@@ -54,8 +55,8 @@ def formulate_queries(client: ollama.Client, chat_model_name: str, in_path: str,
         s = ''
         for query in queries:
             s += f'- {query!r}\n'
-            data[TOPICS_KEY][topic][query] = {}
+            data[ROOT_KEY][topic][query] = {}
         
         print_templated_markdown(s, QUERIES_ANSWER_TEMPLATE)
         
-    write_data(out_path, data)
+    write_json(id, OUT_FILE_NAME, data)

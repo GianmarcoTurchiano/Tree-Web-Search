@@ -51,6 +51,8 @@ executing==2.3.0
     # via
     #   -r requirements.in
     #   stack-data
+fonttools==4.69.1
+    # via -r requirements.in
 h11==0.16.0
     # via
     #   -r requirements.in

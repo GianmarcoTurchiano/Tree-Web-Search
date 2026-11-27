@@ -5,21 +5,23 @@ import ollama
 from pydantic import TypeAdapter, NonNegativeInt, Field
 
 from steps import queries_formulation
+from steps.user_interview import GOAL_KEY
+from steps.topics_definition import ROOT_KEY
+from steps.queries_formulation import OUT_FILE_NAME as IN_FILE_NAME
 from steps.utils.web import web_search
 from steps.utils.utils import (
-    read_data,
-    write_data,
+    read_json,
+    write_json,
     load_prompt,
     send_message,
     print_markdown,
     format_answer_template,
     print_templated_markdown,
-    PROMPT_KEY,
-    TOPICS_KEY,
     ERROR_ANSWER_TEMPLATE,
 )
 
 PROMPT_FILE_NAME = 'search_results_selection.md'
+OUT_FILE_NAME = 'search_results_selection.json'
 
 SEARCH_RESULTS_ANSWER_TEMPLATE = format_answer_template('Selected Search Results')
 
@@ -53,12 +55,12 @@ def _llm_select_search_results(client: ollama.Client, chat_model_name: str, syst
     assistant_message = send_message(client, chat_model_name, system_message, user_message, format=IndexSet.json_schema(), think=think)
     return IndexSet.validate_json(assistant_message)
 
-def select_search_results(client: ollama.Client, chat_model_name, in_path: str, out_path: str, think: bool):
+def select_search_results(id: str, client: ollama.Client, chat_model_name: str, searxng_host: str, think: bool):
     system_prompt = load_prompt(PROMPT_FILE_NAME)
     
-    data = read_data(in_path)
-    goal = data[PROMPT_KEY]
-    topics = data[TOPICS_KEY]
+    data = read_json(id, IN_FILE_NAME)
+    goal = data[GOAL_KEY]
+    topics = data[ROOT_KEY]
     
     print_markdown(f'### [__Goal__] {goal}')
     
@@ -67,18 +69,19 @@ def select_search_results(client: ollama.Client, chat_model_name, in_path: str, 
     
         for query in tqdm(list(queries), desc='Queries', leave=False):
             print_markdown(f'##### [__Query__] {query}')
-            search_results = web_search(query)
+            search_results = web_search(query, searxng_host)
             
             try:
                 url_indices = _llm_select_search_results(client, chat_model_name, system_prompt, goal, topic, query, search_results, think)
             except Exception as e:
                 print_templated_markdown(e, ERROR_ANSWER_TEMPLATE)
-                del data[TOPICS_KEY][topic][query]
+                del data[ROOT_KEY][topic][query]
                 continue
 
             if len(url_indices) == 0:
                 print_templated_markdown('No search results were selected.', SEARCH_RESULTS_ANSWER_TEMPLATE)
-                del data[TOPICS_KEY][topic][query]
+                del data[ROOT_KEY][topic][query]
+                continue
             
             s = ''            
             for i in url_indices:
@@ -86,8 +89,8 @@ def select_search_results(client: ollama.Client, chat_model_name, in_path: str, 
                 title = search_results[i]['title']
                 content = search_results[i]['content']
                 s += f'{i}. [{title}]({url}): *{content!r}*\n'
-                data[TOPICS_KEY][topic][query][url] = []
+                data[ROOT_KEY][topic][query][url] = []
             
             print_templated_markdown(s, SEARCH_RESULTS_ANSWER_TEMPLATE)
 
-    write_data(out_path, data)
+    write_json(id, OUT_FILE_NAME, data)
