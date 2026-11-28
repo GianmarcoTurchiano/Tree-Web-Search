@@ -4,8 +4,6 @@ from pathlib import Path
 import ollama
 from IPython.display import display, Markdown
 
-DOTENV_FILE_NAME = '.env'
-
 PROMPTS_DIR_NAME = 'prompts'
 RESULTS_DIR_NAME = 'results'
 JSON_DIR_NAME = 'json'
