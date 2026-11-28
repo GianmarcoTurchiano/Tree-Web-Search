@@ -1,4 +1,5 @@
 import os
+import shutil
 import hashlib
 from pathlib import Path
 from typing import Annotated, List, Set
@@ -9,25 +10,31 @@ from pydantic import TypeAdapter, NonNegativeInt, Field
 from itertools import groupby
 
 from steps import queries_formulation
-from steps.user_interview import GOAL_KEY
-from steps.topics_definition import ROOT_KEY
 from steps.search_results_selection import OUT_FILE_NAME as IN_FILE_NAME
 from steps.utils.web import web_fetch
 from steps.utils.utils import (
     read_json,
     write_json,
+    delete_file,
     load_prompt,
+    is_resumable,
     send_message,
     print_markdown,
     get_results_dir_path,
     format_answer_template,
     print_templated_markdown,
+    ID_KEY,
+    GOAL_KEY,
+    ROOT_KEY,
+    INFO_ANSWER_TEMPLATE,
     ERROR_ANSWER_TEMPLATE,
 )
 
 PROMPT_FILE_NAME = 'criteria_extraction.md'
 OUT_FILE_NAME = 'criteria_extraction.json'
 DOCS_DIR_NAME = 'docs'
+
+CRITERIA_ANSWER_TEMPLATE = format_answer_template('Criteria')
 
 def get_results_docs_dir_path(id: str):
     return get_results_dir_path(id) / DOCS_DIR_NAME
@@ -36,7 +43,6 @@ def _file_path_from_url(id: str, url: str):
     digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
     file_name = f'{digest}.md'
     return get_results_docs_dir_path(id) / file_name
-
 
 def _indices_to_slices(indices: set[NonNegativeInt]) -> list[slice]:
     if not indices:
@@ -55,8 +61,6 @@ def _join_lines(lines: List[str], indices: set[NonNegativeInt]):
     result_slices = _indices_to_slices(indices)
     snippets = [' '.join(lines[s]) for s in result_slices]
     return snippets
-
-CRITERIA_ANSWER_TEMPLATE = format_answer_template('Criteria')
 
 def _format_text_lines(text_lines: List[str]) -> str:
     numbered_lines = [f'{i}. {line}' for i, line in enumerate(text_lines)]
@@ -107,12 +111,25 @@ def _llm_extract_criteria(client: ollama.Client, chat_model_name: str, system_me
     assistant_message = send_message(client, chat_model_name, system_message, user_message, format=IndexSet.json_schema(), think=think)
     return IndexSet.validate_json(assistant_message, context={'lines': page_lines})
 
-def download_web_docs(id: str):
+def download_web_docs(id: str, resume: bool):
     data = read_json(id, IN_FILE_NAME)
-    topics = data[ROOT_KEY]
+
+    if is_resumable(data[ID_KEY], OUT_FILE_NAME, resume):
+        output_message = (
+            f'Skipping this step because `{OUT_FILE_NAME}` already exists.\n'
+            '\nSet `resume=False` if you wish to forcibly repeat this step.'
+        )
+        print_templated_markdown(output_message, INFO_ANSWER_TEMPLATE)
+        return
 
     docs_dir_path = get_results_docs_dir_path(id)
-    os.makedirs(docs_dir_path, exist_ok=True)
+    
+    if docs_dir_path.is_dir():
+        shutil.rmtree(docs_dir_path)
+
+    os.makedirs(docs_dir_path, exist_ok=False)
+
+    topics = data[ROOT_KEY]
 
     n = 0
     
@@ -132,12 +149,22 @@ def download_web_docs(id: str):
 
     tqdm.write(f'Downloaded {n} web pages.')
 
-def extract_criteria(id: str, client: ollama.Client, chat_model_name: str, lines_per_chunk: int, chars_per_line: int, think: bool):
-    system_prompt = load_prompt(PROMPT_FILE_NAME)
-    
+def extract_criteria(id: str, client: ollama.Client, chat_model_name: str, lines_per_chunk: int, chars_per_line: int, think: bool, resume: bool):
     data = read_json(id, IN_FILE_NAME)
+
+    if is_resumable(data[ID_KEY], OUT_FILE_NAME, resume):
+        output_message = (
+            f'Skipping this step because `{OUT_FILE_NAME}` already exists.\n'
+            '\nSet `resume=False` if you wish to forcibly repeat this step.'
+        )
+        print_templated_markdown(output_message, INFO_ANSWER_TEMPLATE)
+        return
+
+    delete_file(id, OUT_FILE_NAME)
+    
     goal = data[GOAL_KEY]
     topics = data[ROOT_KEY]
+    system_prompt = load_prompt(PROMPT_FILE_NAME)
 
     print_markdown(f'### [__Goal__] {goal}')
     

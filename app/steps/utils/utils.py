@@ -4,6 +4,10 @@ from pathlib import Path
 import ollama
 from IPython.display import display, Markdown
 
+ID_KEY = 'id'
+GOAL_KEY = 'goal'
+ROOT_KEY = 'root'
+
 PROMPTS_DIR_NAME = 'prompts'
 RESULTS_DIR_NAME = 'results'
 JSON_DIR_NAME = 'json'
@@ -28,9 +32,15 @@ OPEN_ANSWER_TEMPLATE = f"""<details open>
 </details>
 """
 
-def format_answer_template(title: str):
-    return CLOSED_ANSWER_TEMPLATE.format(title=title, text='{0}')
+def format_answer_template(title: str, open=False):
+    if open:
+        template = OPEN_ANSWER_TEMPLATE
+    else:
+        template = CLOSED_ANSWER_TEMPLATE
+    
+    return template.format(title=title, text='{0}')
 
+INFO_ANSWER_TEMPLATE = format_answer_template('INFO', open=True)
 ERROR_ANSWER_TEMPLATE = format_answer_template('ERROR')
 
 def load_prompt(prompt_file_name: str) -> str:
@@ -62,6 +72,17 @@ def write_json(id: str, file_name: str, data: dict):
 
     with open(file_path, 'w', encoding='utf-8') as file:
         json.dump(data, file, indent=4, ensure_ascii=False)
+
+def is_resumable(id: str, out_file_name: str, resume: bool):
+    if not resume:
+        return False
+
+    file_path = get_results_json_dir_path(id) / out_file_name
+    return file_path.exists()
+
+def delete_file(id: str, file_name: str):
+    file_path = get_results_json_dir_path(id) / file_name
+    file_path.unlink(missing_ok=True)
 
 def send_message(client: ollama.Client, chat_model_name: str, system_message: str, user_message: str, think: bool, format: dict):
     messages = [

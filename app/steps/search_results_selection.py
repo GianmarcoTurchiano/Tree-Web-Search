@@ -5,18 +5,22 @@ import ollama
 from pydantic import TypeAdapter, NonNegativeInt, Field
 
 from steps import queries_formulation
-from steps.user_interview import GOAL_KEY
-from steps.topics_definition import ROOT_KEY
 from steps.queries_formulation import OUT_FILE_NAME as IN_FILE_NAME
 from steps.utils.web import web_search
 from steps.utils.utils import (
     read_json,
     write_json,
+    delete_file,
     load_prompt,
+    is_resumable,
     send_message,
     print_markdown,
     format_answer_template,
     print_templated_markdown,
+    ID_KEY,
+    ROOT_KEY,
+    GOAL_KEY,
+    INFO_ANSWER_TEMPLATE,
     ERROR_ANSWER_TEMPLATE,
 )
 
@@ -55,15 +59,25 @@ def _llm_select_search_results(client: ollama.Client, chat_model_name: str, syst
     assistant_message = send_message(client, chat_model_name, system_message, user_message, format=IndexSet.json_schema(), think=think)
     return IndexSet.validate_json(assistant_message)
 
-def select_search_results(id: str, client: ollama.Client, chat_model_name: str, searxng_host: str, think: bool):
-    system_prompt = load_prompt(PROMPT_FILE_NAME)
-    
+def select_search_results(id: str, client: ollama.Client, chat_model_name: str, searxng_host: str, think: bool, resume: bool):    
     data = read_json(id, IN_FILE_NAME)
+
+    if is_resumable(data[ID_KEY], OUT_FILE_NAME, resume):
+        output_message = (
+            f'Skipping this step because `{OUT_FILE_NAME}` already exists.\n'
+            '\nSet `resume=False` if you wish to forcibly repeat this step.'
+        )
+        print_templated_markdown(output_message, INFO_ANSWER_TEMPLATE)
+        return
+
+    delete_file(id, OUT_FILE_NAME)
+
     goal = data[GOAL_KEY]
     topics = data[ROOT_KEY]
+    system_prompt = load_prompt(PROMPT_FILE_NAME)
     
     print_markdown(f'### [__Goal__] {goal}')
-    
+
     for topic, queries in tqdm(topics.items(), desc='Topics', leave=True):
         print_markdown(f'#### [__Topic__] {topic}')
 

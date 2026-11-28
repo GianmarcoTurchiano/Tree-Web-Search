@@ -5,7 +5,6 @@ import logging
 import requests
 import pypdf
 from bs4 import BeautifulSoup
-from requests import RequestException
 
 logging.getLogger('pypdf').setLevel(logging.ERROR)
 

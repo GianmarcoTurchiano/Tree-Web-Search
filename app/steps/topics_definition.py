@@ -3,20 +3,23 @@ from typing import Set
 import ollama
 from pydantic import TypeAdapter
 
-from steps.user_interview import GOAL_KEY
 from steps.user_interview import OUT_FILE_NAME as IN_FILE_NAME
 from steps.utils.utils import (
     read_json,
     write_json,
     load_prompt,
+    delete_file,
+    is_resumable,
     send_message,
     print_markdown,
     format_answer_template,
     print_templated_markdown,
+    ID_KEY,
+    GOAL_KEY,
+    ROOT_KEY,
+    INFO_ANSWER_TEMPLATE,
     ERROR_ANSWER_TEMPLATE,
 )
-
-ROOT_KEY = 'root'
 
 TOPICS_ANSWER_TEMPLATE = format_answer_template('Topics')
 
@@ -32,8 +35,19 @@ def _llm_define_topics(client: ollama.Client, chat_model_name: str, system_messa
     assistant_message = send_message(client, chat_model_name, system_message, user_message, format=StringSet.json_schema(), think=think)
     return StringSet.validate_json(assistant_message)
 
-def define_topics(id: str, client: ollama.Client, chat_model_name: str, think: bool):    
+def define_topics(id: str, client: ollama.Client, chat_model_name: str, think: bool, resume: bool):    
     data = read_json(id, IN_FILE_NAME)
+    
+    if is_resumable(data[ID_KEY], OUT_FILE_NAME, resume):
+        output_message = (
+            f'Skipping this step because `{OUT_FILE_NAME}` already exists.\n'
+            '\nSet `resume=False` if you wish to forcibly repeat this step.'
+        )
+        print_templated_markdown(output_message, INFO_ANSWER_TEMPLATE)
+        return
+
+    delete_file(id, OUT_FILE_NAME)
+    
     goal = data[GOAL_KEY]
     system_prompt = load_prompt(PROMPT_FILE_NAME)
     
