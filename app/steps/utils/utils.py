@@ -95,13 +95,13 @@ def send_message(client: ollama.Client, chat_model_name: str, system_message: st
                 thinking_handle = display(Markdown(thinking_text), display_id=True)
             
             thinking_text += message['thinking']
-            thinking_output = OPEN_ANSWER_TEMPLATE.format(title='Think', text=thinking_text)
+            thinking_output = OPEN_ANSWER_TEMPLATE.format(title='Thinking...', text=thinking_text)
             thinking_handle.update(Markdown(thinking_output))
         elif 'content' in message:
             content_text += message['content']
 
     if thinking_handle:
-        thinking_output = CLOSED_ANSWER_TEMPLATE.format(title='Think', text=thinking_text)
+        thinking_output = CLOSED_ANSWER_TEMPLATE.format(title='Thoughts', text=thinking_text)
         thinking_handle.update(Markdown(thinking_output))
 
     return content_text
