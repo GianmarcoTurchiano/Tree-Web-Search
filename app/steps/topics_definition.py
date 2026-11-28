@@ -1,4 +1,5 @@
 from typing import Set
+from datetime import date
 
 import ollama
 from pydantic import TypeAdapter
@@ -27,7 +28,11 @@ PROMPT_FILE_NAME = 'topics_definition.md'
 OUT_FILE_NAME = 'topics_definition.json'
 
 def format_user_message(goal: str):
-    return  f'Goal: {goal}'
+    current_date = date.today().strftime('%B %d, %Y')
+    return  (
+        f'Goal: {goal}\n'
+        f'Today\'s date: {current_date}'
+    )
 
 def _llm_define_topics(client: ollama.Client, chat_model_name: str, system_message: str, goal: str, think: bool) -> Set[str]:
     StringSet = TypeAdapter(Set[str])
