@@ -67,7 +67,7 @@ def select_search_results(id: str, client: ollama.Client, chat_model_name: str, 
     for topic, queries in tqdm(topics.items(), desc='Topics', leave=True):
         print_markdown(f'#### [__Topic__] {topic}')
 
-        for query in tqdm(list(queries), desc='Queries', leave=False):
+        for query in tqdm(queries, desc='Queries', leave=False):
             print_markdown(f'##### [__Query__] {query}')
             search_results = web_search(query, searxng_host)
 

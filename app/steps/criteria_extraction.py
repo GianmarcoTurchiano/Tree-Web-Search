@@ -26,7 +26,6 @@ from steps.utils.utils import (
 )
 
 PROMPT_FILE_NAME = 'criteria_extraction.md'
-DOWNLOAD_FILE_NAME = 'downloaded_web_docs.json'
 OUT_FILE_NAME = 'criteria_extraction.json'
 DOCS_DIR_NAME = 'docs'
 
@@ -117,9 +116,9 @@ def download_web_docs(id: str):
 
     n = 0
     
-    for topic, queries in tqdm(topics.items(), desc='Topics', leave=False):
-        for query, urls in tqdm(queries.items(), desc='Queries', leave=False):
-            for url in tqdm(list(urls), desc='Results', leave=False):
+    for queries in tqdm(topics.values(), desc='Topics', leave=False):
+        for urls in tqdm(queries.values(), desc='Queries', leave=False):
+            for url in tqdm(urls, desc='Results', leave=False):
                 try:
                     file_path = _file_path_from_url(id, url)
                     if file_path.exists():
@@ -132,12 +131,11 @@ def download_web_docs(id: str):
                     continue
 
     tqdm.write(f'Downloaded {n} web pages.')
-    write_json(id, DOWNLOAD_FILE_NAME, data)
 
 def extract_criteria(id: str, client: ollama.Client, chat_model_name: str, lines_per_chunk: int, chars_per_line: int, think: bool):
     system_prompt = load_prompt(PROMPT_FILE_NAME)
     
-    data = read_json(id, DOWNLOAD_FILE_NAME)
+    data = read_json(id, IN_FILE_NAME)
     goal = data[GOAL_KEY]
     topics = data[ROOT_KEY]
 
@@ -149,7 +147,7 @@ def extract_criteria(id: str, client: ollama.Client, chat_model_name: str, lines
         for query, urls in tqdm(queries.items(), desc='Queries', leave=False):
             print_markdown(f'##### [__Query__] {query}')
             
-            for url in tqdm(list(urls), desc='Pages', leave=False):
+            for url in tqdm(urls, desc='Pages', leave=False):
                 print_markdown(f'###### [__URL__] {url}')
 
                 file_path = _file_path_from_url(id, url)
