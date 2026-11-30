@@ -57,7 +57,7 @@ def _is_html_response(response: requests.Response) -> bool:
 
     return False
 
-def parse_html_lines(text: str):
+def _parse_html_lines(text: str):
     soup = BeautifulSoup(text, 'html.parser')
     page = soup.body or soup
 
@@ -69,7 +69,7 @@ def parse_html_lines(text: str):
     
     return lines
 
-def parse_pdf_lines(content: bytes) -> list[str]:
+def _parse_pdf_lines(content: bytes) -> list[str]:
     reader = pypdf.PdfReader(io.BytesIO(content))
     lines: list[str] = []
 
@@ -89,9 +89,9 @@ def web_fetch(url: str):
     response.raise_for_status()
 
     if _is_pdf_response(url, response):
-        lines = parse_pdf_lines(response.content)
+        lines = _parse_pdf_lines(response.content)
     elif _is_html_response(response):
-        lines = parse_html_lines(response.text)
+        lines = _parse_html_lines(response.text)
     else:
         raise Exception('Unsupported content type.')
 
