@@ -12,7 +12,7 @@ Il modo più conveniente di eseguire il notebook è di creare un [Codespace](htt
 8. Aprire un notebook (`decision_models.ipynb` o `text_generation.ipynb`);
 9. Quando viene chiesto di selezionare un "kernel", scegliere "*Python Environments...*" e poi "*Python 3.15.2*" (in `/usr/local/bin/python`).
 
-Il tempo d'uso del Codespace è limitato (vengono concesse 30 ore gratuite con la macchina da 4 core).
+Il tempo d'uso del Codespace è limitato (vengono concesse mensilmente 30 ore gratuite con la macchina da 4 core).
 Ricordarsi di uscire dal Codespace quando non è in uso.
 
 1. In VSCode, premere `Ctrl+Shift+P` su Linux/Windows, oppure `Cmd+Shift+P` su MacOS;
